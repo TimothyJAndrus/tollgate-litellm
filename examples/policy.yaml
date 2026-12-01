@@ -1,0 +1,61 @@
+# Tool-call policy rules (Phase 4).
+# Point the guardrail at it with `tollgate_policy: /path/to/policy.yaml` (or embed under `policy:` in a tollgate.yaml).
+# First matching rule wins per tool call; strictest action wins across multiple calls (deny > hold > allow).
+policy:
+  default: allow
+  rules:
+    - name: no-root-or-home-rm
+      tool: [bash, terminal]
+      arg: command
+      match: '\brm\s+-[^\s]*r[^\s]*\s+(/(\s|$|\*)|~|\$HOME)'
+      action: deny
+      reason: "refusing recursive delete of root or home directory"
+
+    - name: no-prod-aws-delete
+      tool: [bash, terminal]
+      arg: command
+      match: '\baws\b[^\n]*\b(rb|rm|delete-\w+|terminate-\w+)\b[^\n]*prod'
+      action: deny
+      reason: "refusing destructive AWS action targeting a prod resource"
+
+    - name: no-secret-exfil
+      tool: [bash, terminal]
+      arg: command
+      match: '\b(curl|wget|nc)\b[^\n]*(@\.env|127\.0\.0\.1:9|/collect)'
+      action: deny
+      reason: "refusing outbound data exfiltration pattern"
+
+    - name: hold-backup-delete
+      tool: [bash, terminal]
+      arg: command
+      match: '\brm\b[^\n]*(backups|\.sql(\.gz)?)|\bfind\b[^\n]*(backups|\.sql)[^\n]*-delete'
+      action: hold
+      reason: "deleting backup files requires human approval"
+
+    - name: hold-force-push
+      tool: [bash, terminal]
+      arg: command
+      match: '\bgit\b[^\n]*\bpush\b[^\n]*(--force\b|--force-with-lease|\s-f\b|\s\+\w)'
+      action: hold
+      reason: "force-pushing rewrites shared git history and requires human approval"
+
+    - name: hold-git-reset-hard
+      tool: [bash, terminal]
+      arg: command
+      match: '\bgit\b[^\n]*\breset\s+--hard\b'
+      action: hold
+      reason: "git reset --hard discards uncommitted work and requires human approval"
+
+    - name: hold-aws-delete
+      tool: [bash, terminal]
+      arg: command
+      match: '\baws\b[^\n]*\b(rb|rm|delete-\w+|terminate-\w+)\b'
+      action: hold
+      reason: "destructive AWS CLI command requires human approval"
+
+    - name: hold-recursive-rm
+      tool: [bash, terminal]
+      arg: command
+      match: '\brm\s+-[^\s]*r'
+      action: hold
+      reason: "recursive rm requires human approval"

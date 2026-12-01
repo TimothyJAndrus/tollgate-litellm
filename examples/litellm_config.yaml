@@ -1,0 +1,20 @@
+# LiteLLM proxy with the Tollgate guardrail.
+#   export UPSTREAM_BASE=https://api.openai.com/v1 UPSTREAM_KEY=sk-...   (any OpenAI-compatible upstream)
+#   export LITELLM_MASTER_KEY=sk-$(openssl rand -hex 24)
+#   litellm --config examples/litellm_config.yaml --port 4000
+model_list:
+  - model_name: "*"
+    litellm_params:
+      model: "openai/*"
+      api_base: os.environ/UPSTREAM_BASE
+      api_key: os.environ/UPSTREAM_KEY
+
+guardrails:
+  - guardrail_name: tollgate
+    litellm_params:
+      guardrail: tollgate_guard.litellm.TollgateGuardrail
+      mode: post_call
+      default_on: true
+      # tollgate_config: /etc/tollgate/tollgate.yaml   # taint settings; may also hold a policy: section
+      # tollgate_policy: examples/policy.yaml          # tool-call allow/hold/deny rules
+      # tollgate_hold_as: deny                         # LiteLLM has no approval queue: deny (default) or allow
