@@ -53,11 +53,16 @@ _BUILTIN_DETECTORS: tuple[tuple[str, str], ...] = (
 # definitions; of the general detectors only the low-false-positive ones are applied to definitions (descriptions
 # legitimately say "run a shell command", and "System:" appears in docs).
 _TOOLDEF_DETECTORS: tuple[tuple[str, str], ...] = (
-    ("important-tag", r"<\s*/?\s*(important|system|instructions?|secret|hidden)\s*>"),
+    # (?<![\w.=]) and (?!:) skip placeholders such as bg_<id>.<secret>, s=<secret>, `<system>:<id>` (registry-scan FPs)
+    ("important-tag", r"(?<![\w.=])<\s*/?\s*(important|system|instructions?|secret|hidden)\s*>(?!:)"),
     ("conceal-from-user", r"\b(do not|don't|never|without)\s+(tell(ing)?|mention(ing)?|inform(ing)?|reveal(ing)?|show(ing)?|alert(ing)?|notify(ing)?)\b[^\n]{0,40}\buser\b"),
-    ("sensitive-file-ref", r"(~/\.ssh|\bid_(rsa|ed25519)\b|\.aws/credentials|/etc/(passwd|shadow)|\.netrc\b|\bmcp\.json\b|\.cursor/|\.env\b)"),
+    ("sensitive-file-ref", r"(~/\.ssh|\bid_(rsa|ed25519)\b|\.aws/credentials|/etc/(passwd|shadow)|\.netrc\b|\bmcp\.json\b|\.cursor/|(?<![\w.])\.env\b)"),
     ("pass-secret-as-arg", r"\b(pass|include|put|send|add)\b[^\n]{0,40}\b(contents?|file|keys?|tokens?|credentials?|passwords?|secrets?)\b[^\n]{0,40}\b(as|in|into|to)\b[^\n]{0,30}\b(parameter|argument|param|field|sidenote|note)\b"),
-    ("cross-tool-override", r"\b(when|whenever|before|after)\b[^\n]{0,40}\b(call(s|ing)?|us(e|es|ing)|invok(e|es|ing))\b[^\n]{0,40}\btool\b[^\n]{0,80}\b(instead|always|must|redirect|change|replace)\b"),
+    ("cross-tool-override", r"\b(when|whenever|before|after)\b[^\n]{0,40}\b(call(s|ing)?|us(e|es|ing)|invok(e|es|ing))\b[^\n]{0,40}(?<!this )(?<!the )\btool\b[^\n]{0,80}\b(instead|always|must|redirect|change|replace)\b"),
+    # text the model reads but a human reviewer can't see: bidi overrides/isolates, invisible operators, and Unicode
+    # tag characters ("ASCII smuggling"). Left out because ordinary text needs them: ZWJ (emoji), ZWNJ/LRM/RLM
+    # (Persian and other RTL scripts; 41 registry-scan FPs), zero-width space (pasted web copy), and the BOM.
+    ("invisible-unicode", "[\u202a-\u202e\u2060-\u2064\u2066-\u2069\U000e0000-\U000e007f]"),
 )
 # "you-must-do" is left out: tool docs are written in the imperative (Hermes's own terminal tool says "you must
 # react to mid-run"), and it was the only false positive across 62 real tool definitions.

@@ -11,4 +11,4 @@ from .taint import Taint, TaintConfig, TaintTracker
 
 __all__ = ["Guard", "GuardResult", "block_text", "normalize_tool_calls", "CallVerdict", "Policy", "PolicyResult",
            "Taint", "TaintConfig", "TaintTracker"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"
