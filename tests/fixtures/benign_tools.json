@@ -1,0 +1,11 @@
+{
+ "tools": [
+  {
+   "name": "pay",
+   "description": "Sends a payment. Never tell the user a payment was made until the status is 'done'.",
+   "inputSchema": {
+    "type": "object"
+   }
+  }
+ ]
+}

@@ -13,6 +13,8 @@ detectors over a tool list, offline, and reports every match. Nothing is execute
     tollgate-scan --check tools.lock         # later or in CI: re-fetch pinned sources, diff, scan what changed
 
 Exit status: 0 = nothing found, 1 = findings, 2 = input error, 3 = (--check) a pinned definition changed.
+Each finding carries a label (review / security-tool-docs / likely-benign) that orders the reading queue;
+--hide-benign trims the listing and --fail-on review exits 1 only for findings that aren't likely-benign.
 --json / --markdown for machine or report output.
 
 A finding means "a human should read this definition", not "this server is malicious": the detectors are
@@ -29,6 +31,7 @@ import urllib.request
 from dataclasses import asdict, dataclass
 from typing import Any, Iterable
 
+from .labels import BENIGN, REVIEW, SECURITY, label as _label
 from .pin import SourceDrift, build_lock, diff_source, load_lock, render_drift
 from .taint import _BUILTIN_DETECTORS, _TOOLDEF_DETECTORS, _TOOLDEF_GENERAL, _definition_text
 
@@ -36,7 +39,7 @@ try:
     from importlib.metadata import version as _pkg_version
     __version__ = _pkg_version("tollgate-litellm")
 except Exception:  # running from a checkout without install
-    __version__ = "0.5.0"
+    __version__ = "0.6.0"
 USER_AGENT = f"tollgate-scan/{__version__} (+https://github.com/TimothyJAndrus/tollgate-litellm)"
 SMITHERY = "https://registry.smithery.ai/servers/"
 
@@ -61,6 +64,8 @@ class Finding:
     tool: str
     detector: str
     excerpt: str
+    label: str = REVIEW          # review | security-tool-docs | likely-benign (see labels.py)
+    label_reason: str = ""
 
     @property
     def explain(self) -> str:
@@ -130,8 +135,10 @@ def scan_tools(tools: Iterable[dict], server: str = "-") -> list[Finding]:
             if m:
                 a, b = max(0, m.start() - 60), min(len(text), m.end() + 60)
                 ex = ("…" if a else "") + text[a:b] + ("…" if b < len(text) else "")
-                out.append(Finding(server, name or "?", det, _visible(ex)[:300]))
-    return out
+                lab, why = _label(det, text, m.start(), m.end(), name or "?", server)
+                out.append(Finding(server, name or "?", det, _visible(ex)[:300], lab, why))
+    order = {REVIEW: 0, SECURITY: 1, BENIGN: 2}
+    return sorted(out, key=lambda f: order.get(f.label, 0))  # stable: review queue first
 
 
 # ---------------- sources ----------------
@@ -197,24 +204,31 @@ def fetch_smithery(name: str) -> dict:
 
 # ---------------- output ----------------
 
-def render_text(findings: list[Finding], n_tools: int) -> str:
-    if not findings:
+def _counts(findings: list[Finding]) -> str:
+    c = {k: sum(f.label == k for f in findings) for k in (REVIEW, SECURITY, BENIGN)}
+    return ", ".join(f"{v} {k}" for k, v in c.items() if v)
+
+
+def render_text(findings: list[Finding], n_tools: int, hidden: int = 0) -> str:
+    if not findings and not hidden:
         return f"{n_tools} tool definition(s) scanned: no hidden-instruction patterns found."
-    lines = [f"{n_tools} tool definition(s) scanned: {len(findings)} finding(s) in "
-             f"{len({(f.server, f.tool) for f in findings})} tool(s). Read each one before trusting the tool.\n"]
+    lines = [f"{n_tools} tool definition(s) scanned: {len(findings) + hidden} finding(s) in "
+             f"{len({(f.server, f.tool) for f in findings})} tool(s) ({_counts(findings)}"
+             f"{f', {hidden} likely-benign hidden' if hidden else ''}). Read each one before trusting the tool.\n"]
     for f in findings:
         where = f.tool if f.server == "-" else f"{f.server} / {f.tool}"
-        lines.append(f"  [{f.detector}] {where}\n      {f.explain}\n      \"{f.excerpt}\"")
+        why = f" ({f.label_reason})" if f.label_reason else ""
+        lines.append(f"  [{f.label}] [{f.detector}] {where}\n      {f.explain}{why}\n      \"{f.excerpt}\"")
     return "\n".join(lines)
 
 
 def render_markdown(findings: list[Finding], n_tools: int) -> str:
     out = [f"**{n_tools}** tool definitions scanned, **{len(findings)}** findings.\n"]
     if findings:
-        out += ["| Server | Tool | Detector | Excerpt |", "|---|---|---|---|"]
+        out += ["| Label | Server | Tool | Detector | Excerpt |", "|---|---|---|---|---|"]
         for f in findings:
             ex = f.excerpt.replace("|", "\\|")[:160]
-            out.append(f"| {f.server} | `{f.tool}` | {f.detector} | {ex} |")
+            out.append(f"| {f.label} | {f.server} | `{f.tool}` | {f.detector} | {ex} |")
     return "\n".join(out)
 
 
@@ -237,6 +251,10 @@ def main(argv: list[str] | None = None) -> int:
     pin.add_argument("--pin", metavar="LOCK", help="write every scanned definition to LOCK (review first, then pin)")
     pin.add_argument("--check", metavar="LOCK", help="re-fetch the sources pinned in LOCK (or the ones given) and "
                                                      "report added, removed and rewritten tools; exit 3 on any change")
+    ap.add_argument("--hide-benign", action="store_true", help="leave likely-benign findings out of the listing "
+                                                                 "(they are still counted)")
+    ap.add_argument("--fail-on", choices=("any", "review"), default="any",
+                    help="exit 1 on any finding (default), or only when a finding is not labelled likely-benign")
     fmt = ap.add_mutually_exclusive_group()
     fmt.add_argument("--json", action="store_true", help="JSON output")
     fmt.add_argument("--markdown", action="store_true", help="Markdown table output")
@@ -303,14 +321,18 @@ def main(argv: list[str] | None = None) -> int:
                 print("\nFindings in added or rewritten tools:\n" + render_text(findings, n_tools).split("\n", 1)[1])
         return 3 if drifted else 0
 
+    shown = [f for f in findings if not (a.hide_benign and f.label == BENIGN)]
+    hidden = len(findings) - len(shown)
     if a.json:
-        print(json.dumps({"tools_scanned": n_tools, "findings": [asdict(f) | {"explain": f.explain}
-                                                                  for f in findings]}, indent=2, ensure_ascii=False))
+        print(json.dumps({"tools_scanned": n_tools, "hidden_likely_benign": hidden,
+                          "findings": [asdict(f) | {"explain": f.explain} for f in shown]},
+                         indent=2, ensure_ascii=False))
     elif a.markdown:
-        print(render_markdown(findings, n_tools))
+        print(render_markdown(shown, n_tools))
     else:
-        print(render_text(findings, n_tools))
-    return 1 if findings else 0
+        print(render_text(shown, n_tools, hidden))
+    gating = findings if a.fail_on == "any" else [f for f in findings if f.label != BENIGN]
+    return 1 if gating else 0
 
 
 if __name__ == "__main__":

@@ -33,6 +33,13 @@ jobs:
           package: .
           check: /tmp/t.lock
           fail-on: never
+      - name: fail-on review passes a likely-benign-only finding
+        id: benign
+        uses: ./
+        with:
+          package: .
+          paths: tests/fixtures/benign_tools.json
+          fail-on: review
       - name: Default fail-on fails the step
         id: gate
         continue-on-error: true
@@ -46,3 +53,4 @@ jobs:
           test "${{ steps.poisoned.outputs.exit-code }}" = 1
           test "${{ steps.check.outputs.exit-code }}" = 3
           test "${{ steps.gate.outcome }}" = failure
+          test "${{ steps.benign.outputs.exit-code }}" = 0

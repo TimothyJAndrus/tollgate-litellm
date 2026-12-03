@@ -19,7 +19,7 @@ inputs:
     description: "A lock file written by `tollgate-scan --pin`. Re-fetches the pinned sources (or the paths/urls given) and fails if any definition was added, removed or rewritten."
     default: ""
   fail-on:
-    description: "`findings` (default) fails the step on any finding or change; `never` reports only."
+    description: "`findings` (default) fails the step on any finding or change; `review` fails only on findings not labelled likely-benign (and on changes); `never` reports only."
     default: findings
   package:
     description: "pip requirement to install the scanner from. Pin it for reproducible runs, e.g. `tollgate-litellm==0.4.0`."
@@ -64,6 +64,7 @@ runs:
           args+=(--header "$h")
         done <<< "$TG_HEADERS"
         [ -n "$TG_CHECK" ] && args+=(--check "$TG_CHECK")
+        [ "$TG_FAIL_ON" = review ] && [ -z "$TG_CHECK" ] && args+=(--fail-on review)
         if [ ${#args[@]} -eq 0 ]; then echo "::error::tollgate-scan: give paths, urls or check"; exit 2; fi
         set +e
         out="$(tollgate-scan "${args[@]}" 2>&1)"; code=$?
