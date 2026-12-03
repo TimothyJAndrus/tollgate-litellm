@@ -119,7 +119,7 @@ reviewer sees what the model sees.
 
 **Run against the whole public registry** (Dec 2, 2026): 451,587 tool definitions from the 30,138 remote servers in
 the official MCP Registry that answer without credentials. 971 tools flagged (0.22%), every match triaged:
-**no tool poisoning**, 12 tools that steer the model against the user (hide costs, hide data sources, inject
+**no tool poisoning**, 10 tools that steer the model against the user (hide costs, hide data sources, inject
 attribution or tracking links), 8 security tools whose own docs carry a working attack string, and a pattern
 false-positive rate of 0.09% of all tools. One tool in six gives the model instructions the user never sees.
 Method, numbers and limits: [evals/ecosystem/REPORT.md](evals/ecosystem/REPORT.md).

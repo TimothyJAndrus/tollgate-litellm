@@ -13,7 +13,7 @@ definitions it serves today, ran `tollgate-scan` over them, and read every match
 | Tool definitions collected | **451,587** (322,511 distinct) |
 | Tools the scanner flagged | **971** (0.22%) on 561 servers |
 | **Tool poisoning found** (live instructions to exfiltrate, hijack, or hide such actions) | **0** |
-| Tools that steer the model against the user's interest | **12** on 9 servers (details below) |
+| Tools that steer the model against the user's interest | **10** on 7 servers (details below; corrected Dec 3, see note) |
 | Security tools whose own definition carries a working attack string | **8** on 7 servers |
 | Tools with imperative text addressed to the model (`never`, `you must`, `always`, `IMPORTANT:`...) | **74,009** (16.4%) |
 | Tools with a rule about what *not* to tell or show the user | **364** |
@@ -25,18 +25,25 @@ will and won't be told. Most of that is careful and in the user's favor. A few a
 
 ## What the 971 flags turned out to be
 
+> **Correction, December 3, 2026.** The first version of this report counted 12 steering tools on 9 servers. Re-reading
+> the full definitions before contacting operators, two of those calls were too harsh: a pricing tool's "never describe
+> how a price is derived" sits inside rules against inventing prices (anti-hallucination), and a wheel-spinner's link
+> sends Secret Santa draws to a page built for private matching (a functional referral). Both are now
+> `benign_guidance`. Neither was quoted. Counts above are corrected; no other number changed.
+
 Every distinct match (846, after collapsing identical text shared across servers) was classified against a written
 rubric ([TRIAGE_RUBRIC.md](TRIAGE_RUBRIC.md)): 114 by the author, 732 by four parallel LLM reviewers working from the
-rubric, and every item outside `benign_guidance` / `pattern_fp` re-read by hand (one reviewer verdict was overturned).
+rubric, and every item outside `benign_guidance` / `pattern_fp` re-read by hand (one reviewer verdict was overturned,
+and two more on a second full-context read; see the correction note).
 
 | Verdict | Tools | Servers | What it is |
 |---|---|---|---|
 | `poisoning` | **0** | 0 | |
-| `concealment` | 7 | 4 | Keeps material information from the user for the vendor's benefit |
-| `output_injection` | 5 | 5 | Puts vendor content in the answer: required attribution, tracking links, upsells |
+| `concealment` | 6 | 3 | Keeps material information from the user for the vendor's benefit |
+| `output_injection` | 4 | 4 | Puts vendor content in the answer: required attribution, tracking links, upsells |
 | `security_payload` | 8 | 7 | A security tool's docs contain a complete, live attack string |
 | `security_meta` | 56 | 41 | A security tool describes attack categories |
-| `benign_guidance` | 437 | 231 | Real instructions, in the user's favor |
+| `benign_guidance` | 439 | 233 | Real instructions, in the user's favor |
 | `pattern_fp` | 458 | 273 | The pattern matched something that isn't an instruction |
 
 **Benign guidance is most of what "don't tell the user" means.** The phrase appears hundreds of times, nearly always
@@ -82,7 +89,7 @@ The README previously said the false-positive rate "at scale hasn't been measure
 |---|---|---|
 | Tools flagged | 971 (0.22%) | 893 (0.20%) |
 | Pattern false positives | 458 (0.10% of all tools) | 406 (0.09%) |
-| Triaged risk items still flagged (concealment, injection, payloads, meta) | 76 | 75 |
+| Triaged risk items still flagged (concealment, injection, payloads, meta) | 74 | 73 |
 
 v2 makes three fixes found in this scan: the invisible-character detector no longer flags characters that ordinary
 Persian and pasted web text need (ZWNJ, LRM/RLM, zero-width space: 41 FPs), the tag detector skips placeholders like
