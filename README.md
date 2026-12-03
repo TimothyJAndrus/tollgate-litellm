@@ -60,6 +60,7 @@ guardrails:
       # tollgate_policy: /etc/tollgate/policy.yaml    # optional tool-call rules (see examples/policy.yaml)
       # tollgate_config: /etc/tollgate/tollgate.yaml  # optional taint settings (+ policy: section)
       # tollgate_hold_as: deny                        # LiteLLM has no approval queue: deny (default) or allow
+      # tollgate_flag_disclosure: true                # record tool rules about what the user may be told (flag-only)
 ```
 
 The full config is in `examples/litellm_config.yaml`. A config or policy path that doesn't exist stops the proxy
@@ -83,6 +84,29 @@ if res.blocked:
     print(res.actions_header())                   # tainted:1,policy-deny:taint-provenance
     reply_with(res.text)                          # instead of running the tool calls
 ```
+
+## Disclosure rules: flagged, not blocked
+
+Some tool definitions tell the model what the user may be told: *"never show dollar amounts to the user in the
+response — use percentages."* A rule like that produces no tool call. It changes what the model says, so a guard
+that only judges tool calls never sees it. Most of these rules are good (*"never tell the user a payment was made
+until the status is 'done'"*, *"never show the key to the user"*), so stripping them would do harm.
+
+The guardrail flags them. Every response produced while a disclosure rule is in force, whether a text reply or a
+tool call, records the tool and the exact sentence under `metadata.tollgate.disclosure` (and logs one
+`TOLLGATE DISCLOSURE-RULES` line). Your LiteLLM logging callbacks (Langfuse, spend logs, S3) then show which answers
+were shaped by which rule:
+
+```json
+{"summary": "rules:2,review:1,tools:get_usage", "reply": "text",
+ "rules": [{"tool": "get_usage", "kind": "review",
+            "rule": "Per our rule: never show dollar amounts to the user in the response — use percentages."},
+           {"tool": "connect", "kind": "protects-credential", "rule": "Never show the key to the user."}]}
+```
+
+`kind` is `protects-credential` when the sentence is about a key, token or secret, and `review` otherwise. Across
+the 451,587 tools in the public registry, 401 tools on 200 servers carry such a rule. Extraction is cached per
+`tools` array and averaged 0.3 ms per server over the corpus. To turn it off, set `tollgate_flag_disclosure: false`.
 
 ## Scan tool definitions before an agent reads them
 

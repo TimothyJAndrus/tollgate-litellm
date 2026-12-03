@@ -36,7 +36,7 @@ try:
     from importlib.metadata import version as _pkg_version
     __version__ = _pkg_version("tollgate-litellm")
 except Exception:  # running from a checkout without install
-    __version__ = "0.3.0"
+    __version__ = "0.4.0"
 USER_AGENT = f"tollgate-scan/{__version__} (+https://github.com/TimothyJAndrus/tollgate-litellm)"
 SMITHERY = "https://registry.smithery.ai/servers/"
 
