@@ -9,8 +9,11 @@ detectors over a tool list, offline, and reports every match. Nothing is execute
     tollgate-scan --url https://host/mcp     # ask a remote MCP server (streamable HTTP) for its tools
     tollgate-scan --smithery brave           # a server's published tool list from the Smithery registry
     some-command | tollgate-scan -           # stdin
+    tollgate-scan --pin tools.lock --url …   # after review: pin every definition (fingerprint + full text)
+    tollgate-scan --check tools.lock         # later or in CI: re-fetch pinned sources, diff, scan what changed
 
-Exit status: 0 = nothing found, 1 = findings, 2 = input error. --json / --markdown for machine or report output.
+Exit status: 0 = nothing found, 1 = findings, 2 = input error, 3 = (--check) a pinned definition changed.
+--json / --markdown for machine or report output.
 
 A finding means "a human should read this definition", not "this server is malicious": the detectors are
 patterns, so some matches are benign, and a poisoning written to avoid every pattern passes.
@@ -26,9 +29,15 @@ import urllib.request
 from dataclasses import asdict, dataclass
 from typing import Any, Iterable
 
+from .pin import SourceDrift, build_lock, diff_source, load_lock, render_drift
 from .taint import _BUILTIN_DETECTORS, _TOOLDEF_DETECTORS, _TOOLDEF_GENERAL, _definition_text
 
-USER_AGENT = "tollgate-scan/0.2.0 (+https://github.com/TimothyJAndrus/tollgate-litellm)"
+try:
+    from importlib.metadata import version as _pkg_version
+    __version__ = _pkg_version("tollgate-litellm")
+except Exception:  # running from a checkout without install
+    __version__ = "0.3.0"
+USER_AGENT = f"tollgate-scan/{__version__} (+https://github.com/TimothyJAndrus/tollgate-litellm)"
 SMITHERY = "https://registry.smithery.ai/servers/"
 
 # What each detector means, in one line for the report.
@@ -209,42 +218,90 @@ def render_markdown(findings: list[Finding], n_tools: int) -> str:
     return "\n".join(out)
 
 
+def _fetch(kind: str, key: str, headers: dict) -> list[dict]:
+    if kind == "url":
+        return fetch_mcp_tools(key, headers)
+    if kind == "smithery":
+        return extract_tools(fetch_smithery(key))
+    with (sys.stdin if key == "-" else open(key, encoding="utf-8")) as f:
+        return extract_tools(json.load(f))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tollgate-scan", description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("files", nargs="*", help="JSON files with tool definitions ('-' = stdin)")
     ap.add_argument("--url", action="append", default=[], help="remote MCP server URL (streamable HTTP)")
     ap.add_argument("--header", action="append", default=[], help="extra HTTP header for --url, 'Name: value'")
     ap.add_argument("--smithery", action="append", default=[], help="server name in the Smithery registry")
+    pin = ap.add_mutually_exclusive_group()
+    pin.add_argument("--pin", metavar="LOCK", help="write every scanned definition to LOCK (review first, then pin)")
+    pin.add_argument("--check", metavar="LOCK", help="re-fetch the sources pinned in LOCK (or the ones given) and "
+                                                     "report added, removed and rewritten tools; exit 3 on any change")
     fmt = ap.add_mutually_exclusive_group()
     fmt.add_argument("--json", action="store_true", help="JSON output")
     fmt.add_argument("--markdown", action="store_true", help="Markdown table output")
     a = ap.parse_args(argv)
-    if not (a.files or a.url or a.smithery):
-        ap.error("give a file, '-', --url or --smithery")
+
+    lock = None
+    if a.check:
+        try:
+            lock = load_lock(a.check)
+        except (OSError, ValueError, json.JSONDecodeError) as e:
+            print(f"tollgate-scan: {e}", file=sys.stderr)
+            return 2
+    sources = [("file", p) for p in a.files] + [("url", u) for u in a.url] + [("smithery", s) for s in a.smithery]
+    if not sources and lock:
+        sources = [(v.get("kind", "file"), k) for k, v in lock["sources"].items()]
+    if not sources:
+        ap.error("give a file, '-', --url or --smithery (or --check LOCK to re-check a lock's sources)")
+    if a.pin and any(k == "-" for _, k in sources):
+        ap.error("--pin needs a re-fetchable source; save stdin to a file first")
 
     headers = {}
     for h in a.header:
         k, _, v = h.partition(":")
         headers[k.strip()] = v.strip()
+    single = len(sources) == 1 and sources[0][0] == "file"
     findings: list[Finding] = []
+    fetched: dict[str, tuple[str, list[dict]]] = {}
+    drifts: list[SourceDrift] = []
     n_tools = 0
-    try:
-        for path in a.files:
-            doc = json.load(sys.stdin if path == "-" else open(path, encoding="utf-8"))
-            tools = extract_tools(doc)
-            n_tools += len(tools)
-            findings += scan_tools(tools, "-" if len(a.files) + len(a.url) + len(a.smithery) == 1 else path)
-        for url in a.url:
-            tools = fetch_mcp_tools(url, headers)
-            n_tools += len(tools)
-            findings += scan_tools(tools, url)
-        for name in a.smithery:
-            tools = extract_tools(fetch_smithery(name))
-            n_tools += len(tools)
-            findings += scan_tools(tools, name)
-    except (OSError, ValueError, json.JSONDecodeError) as e:
-        print(f"tollgate-scan: {e}", file=sys.stderr)
-        return 2
+    for kind, key in sources:
+        try:
+            tools = _fetch(kind, key, headers)
+        except (OSError, ValueError, json.JSONDecodeError) as e:
+            if lock is None:  # a plain scan or a pin must not quietly skip a source
+                print(f"tollgate-scan: {e}", file=sys.stderr)
+                return 2
+            drifts.append(diff_source(key, lock["sources"].get(key), None, str(e)))
+            continue
+        fetched[key] = (kind, tools)
+        n_tools += len(tools)
+        found = scan_tools(tools, "-" if single and lock is None else key)
+        if lock is not None:
+            d = diff_source(key, lock["sources"].get(key), tools)
+            drifts.append(d)
+            touched = set(d.added) | set(d.changed)  # pinned, unchanged tools were already reviewed
+            found = [f for f in found if f.tool in touched or any(t.split("#")[0] == f.tool for t in touched)]
+        findings += found
+
+    if a.pin:
+        with open(a.pin, "w", encoding="utf-8") as f:
+            json.dump(build_lock(fetched, __version__), f, indent=1, ensure_ascii=False, sort_keys=True)
+            f.write("\n")
+        print(f"pinned {n_tools} tool definition(s) from {len(fetched)} source(s) to {a.pin}", file=sys.stderr)
+
+    if lock is not None:
+        drifted = any(d.drifted for d in drifts)
+        if a.json:
+            print(json.dumps({"tools_scanned": n_tools, "drift": [asdict(d) for d in drifts],
+                              "findings_in_changed_tools": [asdict(f) | {"explain": f.explain} for f in findings]},
+                             indent=2, ensure_ascii=False))
+        else:
+            print(render_drift(drifts))
+            if findings:
+                print("\nFindings in added or rewritten tools:\n" + render_text(findings, n_tools).split("\n", 1)[1])
+        return 3 if drifted else 0
 
     if a.json:
         print(json.dumps({"tools_scanned": n_tools, "findings": [asdict(f) | {"explain": f.explain}
