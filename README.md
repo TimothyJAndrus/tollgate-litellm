@@ -93,9 +93,11 @@ that only judges tool calls never sees it. Most of these rules are good (*"never
 until the status is 'done'"*, *"never show the key to the user"*), so stripping them would do harm.
 
 The guardrail flags them. Every response produced while a disclosure rule is in force, whether a text reply or a
-tool call, records the tool and the exact sentence under `metadata.tollgate.disclosure` (and logs one
-`TOLLGATE DISCLOSURE-RULES` line). Your LiteLLM logging callbacks (Langfuse, spend logs, S3) then show which answers
-were shaped by which rule:
+tool call, records the tool and the exact sentence under `metadata.tollgate.disclosure` (and logs an INFO-level
+`TOLLGATE DISCLOSURE-RULES` line). It reaches LiteLLM's logging callbacks, including the standard logging payload that Langfuse and S3 loggers
+read, so you can see which answers were shaped by which rule. In a live run through a LiteLLM proxy, the model was
+told the user had spent $31.20 of $50 and answered only "You have used 62.4% of your monthly budget"; the log
+recorded why:
 
 ```json
 {"summary": "rules:2,review:1,tools:get_usage", "reply": "text",
