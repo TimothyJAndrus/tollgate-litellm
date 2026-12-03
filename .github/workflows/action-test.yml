@@ -1,0 +1,40 @@
+name: action-test
+# Exercises action.yml against this checkout (package: .) so a broken action fails before a release.
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clean file passes
+        id: clean
+        uses: ./
+        with:
+          package: .
+          paths: tests/fixtures/clean_tools.json
+      - name: Poisoned file is reported (report-only)
+        id: poisoned
+        uses: ./
+        with:
+          package: .
+          paths: examples/poisoned_tools.json
+          fail-on: never
+      - name: Pin, then a rewrite is caught
+        id: drift
+        run: |
+          tollgate-scan tests/fixtures/clean_tools.json --pin /tmp/t.lock
+          cp examples/poisoned_tools.json tests/fixtures/clean_tools.json
+      - name: Check against the pin (report-only)
+        id: check
+        uses: ./
+        with:
+          package: .
+          check: /tmp/t.lock
+          fail-on: never
+      - name: Assert exit codes
+        run: |
+          test "${{ steps.clean.outputs.exit-code }}" = 0
+          test "${{ steps.poisoned.outputs.exit-code }}" = 1
+          test "${{ steps.check.outputs.exit-code }}" = 3

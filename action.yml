@@ -1,0 +1,83 @@
+name: tollgate-scan
+description: "Scan AI agent tool definitions (MCP servers, OpenAI/Anthropic tool lists) for hidden instructions, and catch definitions that change after review."
+author: Timothy Andrus
+branding:
+  icon: shield
+  color: orange
+
+inputs:
+  paths:
+    description: "Tool-definition JSON files to scan (MCP tools/list result, OpenAI tools[], Anthropic tools, or a bare list). Whitespace- or newline-separated."
+    default: ""
+  urls:
+    description: "Remote MCP server URLs (streamable HTTP) to ask for their tools. Newline-separated."
+    default: ""
+  headers:
+    description: "Extra HTTP headers for the URLs, one 'Name: value' per line. Pass secrets from repository secrets; header values are masked in logs."
+    default: ""
+  check:
+    description: "A lock file written by `tollgate-scan --pin`. Re-fetches the pinned sources (or the paths/urls given) and fails if any definition was added, removed or rewritten."
+    default: ""
+  fail-on:
+    description: "`findings` (default) fails the step on any finding or change; `never` reports only."
+    default: findings
+  package:
+    description: "pip requirement to install the scanner from. Pin it for reproducible runs, e.g. `tollgate-litellm==0.4.0`."
+    default: tollgate-litellm
+  python-version:
+    description: "Python version for the scanner."
+    default: "3.12"
+
+outputs:
+  exit-code:
+    description: "tollgate-scan's exit code: 0 clean, 1 findings, 2 input error, 3 a pinned definition changed."
+    value: ${{ steps.scan.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install tollgate-scan
+      shell: bash
+      env:
+        PKG: ${{ inputs.package }}
+      run: python -m pip install --quiet --disable-pip-version-check "$PKG"
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        TG_PATHS: ${{ inputs.paths }}
+        TG_URLS: ${{ inputs.urls }}
+        TG_HEADERS: ${{ inputs.headers }}
+        TG_CHECK: ${{ inputs.check }}
+        TG_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        set -u
+        args=()
+        for p in $TG_PATHS; do args+=("$p"); done
+        while IFS= read -r u; do u="${u//[[:space:]]/}"; [ -n "$u" ] && args+=(--url "$u"); done <<< "$TG_URLS"
+        while IFS= read -r h; do
+          [ -z "${h//[[:space:]]/}" ] && continue
+          v="${h#*:}"; v="${v#"${v%%[![:space:]]*}"}"; [ -n "$v" ] && echo "::add-mask::$v"
+          args+=(--header "$h")
+        done <<< "$TG_HEADERS"
+        [ -n "$TG_CHECK" ] && args+=(--check "$TG_CHECK")
+        if [ ${#args[@]} -eq 0 ]; then echo "::error::tollgate-scan: give paths, urls or check"; exit 2; fi
+        set +e
+        out="$(tollgate-scan "${args[@]}" 2>&1)"; code=$?
+        set -e
+        echo "$out"
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        case $code in
+          0) title="tollgate-scan: clean" ;;
+          1) title="tollgate-scan: findings (read each definition before trusting the tool)" ;;
+          3) title="tollgate-scan: pinned tool definitions changed" ;;
+          *) title="tollgate-scan: error" ;;
+        esac
+        { echo "### $title"; echo; echo '```text'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        if [ "$code" -eq 2 ]; then echo "::error::$title"; exit 2; fi
+        if [ "$code" -ne 0 ]; then
+          if [ "$TG_FAIL_ON" = never ]; then echo "::warning::$title"; else echo "::error::$title"; exit "$code"; fi
+        fi
