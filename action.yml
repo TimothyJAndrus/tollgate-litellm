@@ -1,5 +1,5 @@
 name: tollgate-scan
-description: "Scan AI agent tool definitions (MCP servers, OpenAI/Anthropic tool lists) for hidden instructions, and catch definitions that change after review."
+description: "Scan MCP and agent tool definitions for hidden instructions, and fail CI when an approved tool changes."
 author: Timothy Andrus
 branding:
   icon: shield

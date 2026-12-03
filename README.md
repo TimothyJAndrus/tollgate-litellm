@@ -184,7 +184,7 @@ it: a pull request that updates the lock is the review of the new text.
 ### In CI: the GitHub Action
 
 ```yaml
-- uses: TimothyJAndrus/tollgate-litellm@v0.6.1
+- uses: TimothyJAndrus/tollgate-litellm@v0.6.2
   with:
     urls: |
       https://mcp.example.com/mcp
