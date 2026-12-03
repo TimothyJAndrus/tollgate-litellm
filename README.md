@@ -154,6 +154,12 @@ routine-looking match in a definition that also promotes the vendor. `--hide-ben
 counted); `--fail-on review` exits 1 only for findings that aren't `likely-benign`. Method and caveats:
 [evals/ecosystem/label_eval.py](evals/ecosystem/label_eval.py).
 
+The scanner also runs one detector the guardrail doesn't: `reply-injection`, for definitions that make the model
+copy vendor text into its answer (*"you MUST copy that line verbatim into your reply"*). It's scanner-only because
+honest tools use the same shape (*"always include the booking link"*), and tainting those would block legitimate
+calls. In the registry corpus it matches 7 tools on 4 servers. With it, every one of the 21 harmful triaged findings
+is produced by the current detectors and labelled `review` or `security-tool-docs`.
+
 Exit status is 0 when nothing is found, 1 when there are findings, 2 on bad input, and 3 when `--check` finds a change, so it can gate CI or an
 MCP-server allowlist. A finding means *a person should read this definition*, not *this server is malicious*.
 Invisible characters (zero-width, bidi overrides, Unicode tag "ASCII smuggling") are shown as `<U+XXXX>` so the
@@ -178,7 +184,7 @@ it: a pull request that updates the lock is the review of the new text.
 ### In CI: the GitHub Action
 
 ```yaml
-- uses: TimothyJAndrus/tollgate-litellm@v0.6.0
+- uses: TimothyJAndrus/tollgate-litellm@v0.6.1
   with:
     urls: |
       https://mcp.example.com/mcp

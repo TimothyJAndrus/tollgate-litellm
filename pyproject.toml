@@ -1,6 +1,6 @@
 [project]
 name = "tollgate-litellm"
-version = "0.6.0"
+version = "0.6.1"
 description = "Taint tracking + tool-call policy for AI agents, as a LiteLLM guardrail. Blocks tool-poisoning and prompt-injection exfiltration."
 readme = "README.md"
 license = "Apache-2.0"

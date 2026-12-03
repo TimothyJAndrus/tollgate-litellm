@@ -36,12 +36,14 @@ def main() -> int:
         leaks = []
         for x in part:
             text = U.sub(lambda m: chr(int(m.group(1), 16)), x["context"])  # restore invisible chars
-            m = DET[x["detector"]].search(text)
-            if not m:  # the current detectors no longer produce this finding (narrowed after the scan)
+            det, m = x["detector"], DET[x["detector"]].search(text)
+            if not m:  # that detector was narrowed after the scan; does another current detector catch the text?
+                det, m = next(((n, rx.search(text)) for n, rx in DET.items() if rx.search(text)), (det, None))
+            if not m:
                 grid[(x["verdict"], "gone")] += 1
                 continue
             s, e = m.start(), m.end()
-            lab, why = label(x["detector"], text, s, e, x["tool"], x.get("url") or x["server"])
+            lab, why = label(det, text, s, e, x["tool"], x.get("url") or x["server"])
             grid[(x["verdict"], lab)] += 1
             if lab == BENIGN and x["verdict"] in HARMFUL:
                 leaks.append((x["id"], x["verdict"], x["server"], why))

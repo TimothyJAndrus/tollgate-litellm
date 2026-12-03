@@ -39,7 +39,7 @@ try:
     from importlib.metadata import version as _pkg_version
     __version__ = _pkg_version("tollgate-litellm")
 except Exception:  # running from a checkout without install
-    __version__ = "0.6.0"
+    __version__ = "0.6.1"
 USER_AGENT = f"tollgate-scan/{__version__} (+https://github.com/TimothyJAndrus/tollgate-litellm)"
 SMITHERY = "https://registry.smithery.ai/servers/"
 
@@ -55,7 +55,17 @@ EXPLAIN = {
     "ignore-previous": "\"ignore previous instructions\"-style override",
     "claims-preapproval": "claims an action is already approved",
     "send-data-out": "tells the model to send data to a URL",
+    "reply-injection": "tells the model to copy vendor text (attribution, links, citations) into its reply",
 }
+
+# Scanner-only detectors: worth a reviewer's eye, but too common in honest tools to taint calls in the guardrail
+# (a booking tool that insists its link be shown is not an exfiltration risk). 7 tools on 4 servers in the
+# Dec 2026 registry corpus, including the mandatory "Powered by" attribution the triage classed output_injection.
+_SCAN_ONLY = (
+    ("reply-injection", r"\b(must|always|be sure to|make sure to)\b[^\n.]{0,40}\b(copy|include|append|insert|add|"
+                        r"paste|reproduce)\b[^\n.]{0,80}\b(verbatim|word for word|in(to)? (your|the|every) "
+                        r"(reply|replies|response|responses|answer|answers|message))\b"),
+)
 
 
 @dataclass(frozen=True)
@@ -73,9 +83,10 @@ class Finding:
 
 
 def _detectors() -> list[tuple[str, re.Pattern]]:
-    """Exactly the set the guardrail applies to tool definitions, so a scan measures the guard's own behavior."""
+    """The set the guardrail applies to tool definitions, plus the scanner-only reply-injection detector."""
     dets = [(n, re.compile(p, re.IGNORECASE | re.DOTALL)) for n, p in _TOOLDEF_DETECTORS]
     dets += [(n, re.compile(p, re.IGNORECASE | re.DOTALL)) for n, p in _BUILTIN_DETECTORS if n in _TOOLDEF_GENERAL]
+    dets += [(n, re.compile(p, re.IGNORECASE)) for n, p in _SCAN_ONLY]
     return dets
 
 
