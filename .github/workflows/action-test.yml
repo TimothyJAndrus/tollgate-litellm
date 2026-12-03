@@ -33,8 +33,16 @@ jobs:
           package: .
           check: /tmp/t.lock
           fail-on: never
+      - name: Default fail-on fails the step
+        id: gate
+        continue-on-error: true
+        uses: ./
+        with:
+          package: .
+          paths: examples/poisoned_tools.json
       - name: Assert exit codes
         run: |
           test "${{ steps.clean.outputs.exit-code }}" = 0
           test "${{ steps.poisoned.outputs.exit-code }}" = 1
           test "${{ steps.check.outputs.exit-code }}" = 3
+          test "${{ steps.gate.outcome }}" = failure

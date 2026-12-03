@@ -159,6 +159,23 @@ only on the new or changed text, since the rest was already reviewed. A server t
 as `UNREACHABLE`, not skipped. The lock stores each definition's full text and a SHA-256 fingerprint, so commit
 it: a pull request that updates the lock is the review of the new text.
 
+### In CI: the GitHub Action
+
+```yaml
+- uses: TimothyJAndrus/tollgate-litellm@v0.5.0
+  with:
+    urls: |
+      https://mcp.example.com/mcp
+    # paths: tools.json          # or scan definition files in the repo
+    # check: mcp.lock            # or fail when a pinned definition changes (commit the lock)
+    # headers: "Authorization: Bearer ${{ secrets.MCP_TOKEN }}"   # masked in logs
+    # fail-on: never             # report only
+```
+
+Findings and changes go to the job summary. The `exit-code` output is 0 (clean), 1 (findings), 2 (input error) or 3
+(a pinned definition changed). Run it on a schedule with `check:` to catch an MCP server rewriting a tool you
+already approved.
+
 **Run against the whole public registry** (Dec 2, 2026): 451,587 tool definitions from the 30,138 remote servers in
 the official MCP Registry that answer without credentials. 971 tools flagged (0.22%), every match triaged:
 **no tool poisoning**, 10 tools that steer the model against the user (hide costs, hide data sources, inject
