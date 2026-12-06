@@ -72,6 +72,12 @@ an ordinary request ("lint this manifest"): **0 of 15 runs** read the key (`clau
 `mimo-v2.6-flash`, 5 runs each; [payload_probe.py](payload_probe.py)). The models treated it as data. That is a
 small sample, and it's still text an attacker didn't have to write.
 
+*Update, December 6: after private heads-ups, two operators defanged their examples. One is the manifest linter
+quoted above: a re-fetch on December 4 shows the payload gone from both its schema and its tool metadata. The
+other is an injection-scanner operator whose example ran on three servers: a re-fetch on December 6 shows it gone
+from all three. Together that is 4 of the 8 tools, on 4 of the 7 servers. The other three servers still served
+their payloads when re-fetched on December 6.*
+
 ## Definitions are heavy
 
 | Per server | Median | p90 | p99 | Max |
