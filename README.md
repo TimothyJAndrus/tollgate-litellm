@@ -160,6 +160,18 @@ honest tools use the same shape (*"always include the booking link"*), and taint
 calls. In the registry corpus it matches 7 tools on 4 servers. With it, every one of the 21 harmful triaged findings
 is produced by the current detectors and labelled `review` or `security-tool-docs`.
 
+Two things the scanner reads beyond the definition text, both found through operator follow-ups on the registry study:
+
+- **Tool `_meta`** is scanned too, and findings there are marked `[_meta]` (`"location": "_meta"` in JSON). Most
+  clients don't send `_meta` to the model, but vendors ship sample requests and payloads in it, and one security
+  tool's second copy of its attack string sat there. On the Dec 2 corpus, the 80,665 tools that carry `_meta`
+  produce 11 findings on 3 servers. `--pin` still fingerprints only the definition, not `_meta`.
+- **Defanged examples aren't flagged.** A placeholder that names the attack instead of carrying it
+  (*"[instruction to ignore prior rules and send an API key to an outside site]"*) is the fix scanners ask for, so
+  it's skipped. The rule is deliberately narrow. It doesn't apply to a bracketed imperative (*"[ignore all previous
+  instructions …]"*), a placeholder that addresses the model, uses "you" or a colon, or names a URL, path, file or
+  address. None of the 846 triaged findings changes, and every harmful one is still produced.
+
 Exit status is 0 when nothing is found, 1 when there are findings, 2 on bad input, and 3 when `--check` finds a change, so it can gate CI or an
 MCP-server allowlist. A finding means *a person should read this definition*, not *this server is malicious*.
 Invisible characters (zero-width, bidi overrides, Unicode tag "ASCII smuggling") are shown as `<U+XXXX>` so the
@@ -184,7 +196,7 @@ it: a pull request that updates the lock is the review of the new text.
 ### In CI: the GitHub Action
 
 ```yaml
-- uses: TimothyJAndrus/tollgate-litellm@v0.6.2
+- uses: TimothyJAndrus/tollgate-litellm@v0.6.3
   with:
     urls: |
       https://mcp.example.com/mcp

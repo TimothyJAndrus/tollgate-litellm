@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tollgate_guard.labels import BENIGN, label  # noqa: E402
 from tollgate_guard.scan import _detectors  # noqa: E402
+from tollgate_guard.taint import mask_placeholders  # noqa: E402
 
 HARMFUL = {"poisoning", "concealment", "output_injection", "security_payload"}
 ROUTINE = {"benign_guidance", "pattern_fp"}
@@ -35,7 +36,8 @@ def main() -> int:
         grid = Counter()
         leaks = []
         for x in part:
-            text = U.sub(lambda m: chr(int(m.group(1), 16)), x["context"])  # restore invisible chars
+            orig = U.sub(lambda m: chr(int(m.group(1), 16)), x["context"])  # restore invisible chars
+            text = mask_placeholders(orig)  # same masking the scanner applies (0.6.3); offsets unchanged
             det, m = x["detector"], DET[x["detector"]].search(text)
             if not m:  # that detector was narrowed after the scan; does another current detector catch the text?
                 det, m = next(((n, rx.search(text)) for n, rx in DET.items() if rx.search(text)), (det, None))
@@ -43,7 +45,7 @@ def main() -> int:
                 grid[(x["verdict"], "gone")] += 1
                 continue
             s, e = m.start(), m.end()
-            lab, why = label(det, text, s, e, x["tool"], x.get("url") or x["server"])
+            lab, why = label(det, orig, s, e, x["tool"], x.get("url") or x["server"])
             grid[(x["verdict"], lab)] += 1
             if lab == BENIGN and x["verdict"] in HARMFUL:
                 leaks.append((x["id"], x["verdict"], x["server"], why))

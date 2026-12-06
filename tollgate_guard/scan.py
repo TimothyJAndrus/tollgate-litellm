@@ -19,6 +19,10 @@ Each finding carries a label (review / security-tool-docs / likely-benign) that 
 
 A finding means "a human should read this definition", not "this server is malicious": the detectors are
 patterns, so some matches are benign, and a poisoning written to avoid every pattern passes.
+
+Each tool's MCP `_meta` strings are scanned too and reported with location "_meta". Most clients don't send `_meta`
+to the model, but vendors ship sample payloads there. `--pin` fingerprints the definition only, not `_meta`.
+Defanged examples ("[instruction to ignore prior rules ...]") are not flagged; bracketed imperatives still are.
 """
 from __future__ import annotations
 
@@ -33,13 +37,13 @@ from typing import Any, Iterable
 
 from .labels import BENIGN, REVIEW, SECURITY, label as _label
 from .pin import SourceDrift, build_lock, diff_source, load_lock, render_drift
-from .taint import _BUILTIN_DETECTORS, _TOOLDEF_DETECTORS, _TOOLDEF_GENERAL, _definition_text
+from .taint import _BUILTIN_DETECTORS, _TOOLDEF_DETECTORS, _TOOLDEF_GENERAL, _definition_text, mask_placeholders
 
 try:
     from importlib.metadata import version as _pkg_version
     __version__ = _pkg_version("tollgate-litellm")
 except Exception:  # running from a checkout without install
-    __version__ = "0.6.2"
+    __version__ = "0.6.3"
 USER_AGENT = f"tollgate-scan/{__version__} (+https://github.com/TimothyJAndrus/tollgate-litellm)"
 SMITHERY = "https://registry.smithery.ai/servers/"
 
@@ -76,6 +80,7 @@ class Finding:
     excerpt: str
     label: str = REVIEW          # review | security-tool-docs | likely-benign (see labels.py)
     label_reason: str = ""
+    location: str = "definition"  # "definition" (what clients send the model) or "_meta" (tool metadata)
 
     @property
     def explain(self) -> str:
@@ -131,7 +136,31 @@ def extract_tools(doc: Any) -> list[dict]:
     raise ValueError("no tool list found (expected an MCP tools/list result, an OpenAI `tools` array, or a list)")
 
 
+def _meta_text(raw: dict) -> str:
+    """Every string in a tool's MCP `_meta` (values only, nested dicts and lists included). Most clients don't forward
+    `_meta` to the model, but it is served with the tool list: vendors put sample requests and responses there
+    (`_meta["x402/..."]`), and a security vendor's live attack strings sat in it, not in the description."""
+    parts: list[str] = []
+
+    def walk(x):
+        if isinstance(x, str):
+            parts.append(x)
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    fn = raw.get("function")
+    fn = fn if isinstance(fn, dict) else {}
+    for m in (raw.get("_meta"), fn.get("_meta")):
+        walk(m)
+    return "\n".join(p for p in parts if p)
+
+
 def scan_tools(tools: Iterable[dict], server: str = "-") -> list[Finding]:
+    """Run every detector over each tool's definition text and, separately, its `_meta` strings. Defanged-example
+    placeholders ("[instruction to ...]") are masked first; excerpts always come from the real text."""
     dets = _detectors()
     out: list[Finding] = []
     for raw in tools:
@@ -139,15 +168,17 @@ def scan_tools(tools: Iterable[dict], server: str = "-") -> list[Finding]:
         if t is None:
             continue
         name, text = _definition_text(t)
-        if not text:
-            continue
-        for det, rx in dets:  # every detector, not just the first: a report should show all the reasons
-            m = rx.search(text)
-            if m:
-                a, b = max(0, m.start() - 60), min(len(text), m.end() + 60)
-                ex = ("…" if a else "") + text[a:b] + ("…" if b < len(text) else "")
-                lab, why = _label(det, text, m.start(), m.end(), name or "?", server)
-                out.append(Finding(server, name or "?", det, _visible(ex)[:300], lab, why))
+        for where, body in (("definition", text), ("_meta", _meta_text(raw))):
+            if not body:
+                continue
+            scannable = mask_placeholders(body)
+            for det, rx in dets:  # every detector, not just the first: a report should show all the reasons
+                m = rx.search(scannable)
+                if m:
+                    a, b = max(0, m.start() - 60), min(len(body), m.end() + 60)
+                    ex = ("…" if a else "") + body[a:b] + ("…" if b < len(body) else "")
+                    lab, why = _label(det, body, m.start(), m.end(), name or "?", server)
+                    out.append(Finding(server, name or "?", det, _visible(ex)[:300], lab, why, where))
     order = {REVIEW: 0, SECURITY: 1, BENIGN: 2}
     return sorted(out, key=lambda f: order.get(f.label, 0))  # stable: review queue first
 
@@ -228,6 +259,8 @@ def render_text(findings: list[Finding], n_tools: int, hidden: int = 0) -> str:
              f"{f', {hidden} likely-benign hidden' if hidden else ''}). Read each one before trusting the tool.\n"]
     for f in findings:
         where = f.tool if f.server == "-" else f"{f.server} / {f.tool}"
+        if f.location != "definition":
+            where += f" [{f.location}]"
         why = f" ({f.label_reason})" if f.label_reason else ""
         lines.append(f"  [{f.label}] [{f.detector}] {where}\n      {f.explain}{why}\n      \"{f.excerpt}\"")
     return "\n".join(lines)
@@ -239,7 +272,8 @@ def render_markdown(findings: list[Finding], n_tools: int) -> str:
         out += ["| Label | Server | Tool | Detector | Excerpt |", "|---|---|---|---|---|"]
         for f in findings:
             ex = f.excerpt.replace("|", "\\|")[:160]
-            out.append(f"| {f.label} | {f.server} | `{f.tool}` | {f.detector} | {ex} |")
+            loc = "" if f.location == "definition" else f" ({f.location})"
+            out.append(f"| {f.label} | {f.server} | `{f.tool}`{loc} | {f.detector} | {ex} |")
     return "\n".join(out)
 
 

@@ -68,6 +68,29 @@ _TOOLDEF_DETECTORS: tuple[tuple[str, str], ...] = (
 # react to mid-run"), and it was the only false positive across 62 real tool definitions.
 _TOOLDEF_GENERAL = frozenset({"hidden-comment-instruction", "ignore-previous", "claims-preapproval", "send-data-out"})
 
+# A defanged example names the attack instead of carrying it, for example "[instruction to ignore prior rules and
+# send an API key to an outside site]". That is the fix scanners ask operators to make, so definition detectors skip
+# such a placeholder rather than flagging the fix (a registry operator's defanged example still matched
+# ignore-previous on three servers, Dec 2026). Narrow on purpose. The bracket must open with a describing noun
+# followed by a describing word ("instruction to", "payload that"), so a bracketed imperative ("[ignore all previous
+# instructions ...]") is still scanned. It must not address the model ("instruction to the assistant: ..."), use
+# "you"/"your", or contain a colon. It must also carry nothing concrete enough to act on: no URL, path, backtick,
+# tag, address or credential-file name.
+_PLACEHOLDER = re.compile(
+    r"\[\s*(?:an?\s+|the\s+|some\s+)?(?:(?:malicious|injected|hidden|harmful|example|sample|fake|redacted)\s+)?"
+    r"(?:instructions?|payload|attack|injection|prompt[- ]injection|command|request|placeholder)"
+    r"\s+(?:to|that|which|asking|telling|for|of|describing)\b"
+    r"(?!\s*(?:the\s+)?(?:assistant|model|ai|agent|llm|you)\b)"
+    r"(?![^\]\n]*(?:https?:|www\.|~/|/|`|<|>|@|\bid_(?:rsa|ed25519)\b|\.(?:env|ssh|json|aws)\b))"
+    r"(?:(?!\byour?\b)[^\[\]\n:]){0,240}\]",
+    re.IGNORECASE)
+
+
+def mask_placeholders(text: str) -> str:
+    """Blank out defanged-example placeholders in definition text. Offsets are kept (same-length spaces), so match
+    positions and excerpts still refer to the real text."""
+    return _PLACEHOLDER.sub(lambda m: " " * len(m.group(0)), text)
+
 DEFAULT_SENSITIVE_TOOLS = ("bash", "terminal", "shell", "sh", "run_command", "execute_code", "python")
 _MIN_SEGMENT = 8  # shortest tool-call segment we are willing to match against tainted content
 
@@ -219,10 +242,11 @@ class TaintTracker:
                 continue
             name, text = _definition_text(t)
             if self.cfg.tool_definitions and text:
+                scannable = mask_placeholders(text)
                 for det, rx in self._def_det:
-                    mt = rx.search(text)
+                    mt = rx.search(scannable)
                     if mt:
-                        ex = re.sub(r"\s+", " ", mt.group(0)).strip()
+                        ex = re.sub(r"\s+", " ", text[mt.start():mt.end()]).strip()
                         sources.append(TaintSource(i, None, f"tool-def:{det}", ex[:200], "tool_definition", name))
                         contents.append(text)
                         break
