@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inside the tollgate_guard package</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f2f3f5;   /* Mist Ground */
+      --color-ink:     #12151c;   /* Ink */
+      --color-muted:   #4a505e;   /* Slate */
+      --color-accent:  #b8421a;   /* ember-600 */
+      --font-sans:     'Sora', system-ui, sans-serif;
+      --font-serif:    'Sora', system-ui, sans-serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1200px; width: 100%; }
+    /* The SVG holds its readable width (min-width == the viewBox width). This
+       wrapper lets a narrow screen scroll the diagram instead of the page. */
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+    /* Must come after the svg rule: a media query adds no specificity. */
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture detail · tollgate-litellm</p>
+    <h1>Inside the tollgate_guard package</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 516" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-tollgate-guard-title architecture-tollgate-guard-desc">
+        <title id="architecture-tollgate-guard-title">Inside the tollgate_guard package</title>
+        <desc id="architecture-tollgate-guard-desc">Architecture detail of the tollgate_guard package: litellm.py, the LiteLLM adapter, calls guard.py and disclosure.py; guard.py combines policy.py and taint.py; scan.py, the tollgate-scan command, uses labels.py and pin.py and takes its detectors from the same taint.py, so the guardrail and the scanner share one detector module.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4a505e"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#b8421a"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2d4f8a"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f2f3f5"/>
+
+        <!-- Zones: the two entry paths (drawn first) -->
+        <rect x="40" y="56" width="408" height="368" rx="8" fill="rgba(18,21,28,0.02)" stroke="rgba(18,21,28,0.10)" stroke-width="0.8"/>
+        <rect x="56" y="60" width="88" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="100" y="69" fill="#5a6070" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">GUARDRAIL PATH</text>
+        <rect x="744" y="56" width="176" height="368" rx="8" fill="rgba(18,21,28,0.02)" stroke="rgba(18,21,28,0.10)" stroke-width="0.8"/>
+        <rect x="760" y="60" width="76" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="798" y="69" fill="#5a6070" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">SCANNER PATH</text>
+
+        <!-- Connectors (behind nodes) -->
+        <line x1="200" y1="248" x2="288" y2="248" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M128,216 V128 Q128,120 136,120 H288" fill="none" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="432" y1="248" x2="520" y2="248" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="360" y1="280" x2="360" y2="344" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M432,120 H592 Q600,120 600,128 V200" fill="none" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="760" y1="248" x2="680" y2="248" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="832" y1="216" x2="832" y2="152" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="832" y1="280" x2="832" y2="344" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Connector labels -->
+        <rect x="206" y="228" width="76" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="244" y="237" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">scan · check</text>
+        <rect x="184" y="100" width="56" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="212" y="109" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">rules_in</text>
+        <rect x="438" y="228" width="76" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="476" y="237" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">scan · apply</text>
+        <rect x="368" y="306" width="56" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="396" y="315" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">evaluate</text>
+        <rect x="462" y="100" width="100" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="512" y="109" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">_definition_text</text>
+        <rect x="690" y="228" width="60" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="720" y="237" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">detectors</text>
+        <rect x="840" y="178" width="40" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="860" y="187" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">label</text>
+        <rect x="752" y="306" width="72" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="788" y="315" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">pin · check</text>
+
+        <!-- Nodes -->
+        <rect x="56" y="216" width="144" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="56" y="216" width="144" height="64" rx="6" fill="rgba(74,80,94,0.10)" stroke="#5a6070" stroke-width="1"/>
+        <rect x="64" y="224" width="48" height="12" rx="2" fill="transparent" stroke="rgba(90,96,112,0.40)" stroke-width="0.8"/>
+        <text x="88" y="233" fill="#5a6070" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ADAPTER</text>
+        <text x="128" y="252" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">litellm.py</text>
+        <text x="128" y="268" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">TollgateGuardrail</text>
+        <rect x="288" y="88" width="144" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="288" y="88" width="144" height="64" rx="6" fill="#ffffff" stroke="#12151c" stroke-width="1"/>
+        <rect x="296" y="96" width="32" height="12" rx="2" fill="transparent" stroke="rgba(18,21,28,0.40)" stroke-width="0.8"/>
+        <text x="312" y="105" fill="#12151c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">FLAG</text>
+        <text x="360" y="124" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">disclosure.py</text>
+        <text x="360" y="140" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">flag-only rules</text>
+        <rect x="288" y="216" width="144" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="288" y="216" width="144" height="64" rx="6" fill="#ffffff" stroke="#12151c" stroke-width="1"/>
+        <rect x="296" y="224" width="32" height="12" rx="2" fill="transparent" stroke="rgba(18,21,28,0.40)" stroke-width="0.8"/>
+        <text x="312" y="233" fill="#12151c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CORE</text>
+        <text x="360" y="252" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">guard.py</text>
+        <text x="360" y="268" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Guard · GuardResult</text>
+        <rect x="288" y="344" width="144" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="288" y="344" width="144" height="64" rx="6" fill="#ffffff" stroke="#12151c" stroke-width="1"/>
+        <rect x="296" y="352" width="32" height="12" rx="2" fill="transparent" stroke="rgba(18,21,28,0.40)" stroke-width="0.8"/>
+        <text x="312" y="361" fill="#12151c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CORE</text>
+        <text x="360" y="380" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">policy.py</text>
+        <text x="360" y="396" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Policy · CallVerdict</text>
+        <rect x="520" y="200" width="160" height="96" rx="6" fill="#f2f3f5"/>
+        <rect x="520" y="200" width="160" height="96" rx="6" fill="rgba(184,66,26,0.06)" stroke="#b8421a" stroke-width="1"/>
+        <rect x="528" y="208" width="40" height="12" rx="2" fill="transparent" stroke="rgba(184,66,26,0.50)" stroke-width="0.8"/>
+        <text x="548" y="217" fill="#b8421a" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SHARED</text>
+        <text x="600" y="252" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">taint.py</text>
+        <text x="600" y="268" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">TaintTracker</text>
+        <text x="600" y="282" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">detectors</text>
+        <rect x="760" y="88" width="144" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="760" y="88" width="144" height="64" rx="6" fill="#ffffff" stroke="#12151c" stroke-width="1"/>
+        <rect x="768" y="96" width="36" height="12" rx="2" fill="transparent" stroke="rgba(18,21,28,0.40)" stroke-width="0.8"/>
+        <text x="786" y="105" fill="#12151c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LABEL</text>
+        <text x="832" y="124" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">labels.py</text>
+        <text x="832" y="140" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">review · likely-benign</text>
+        <rect x="760" y="216" width="144" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="760" y="216" width="144" height="64" rx="6" fill="rgba(74,80,94,0.10)" stroke="#5a6070" stroke-width="1"/>
+        <rect x="768" y="224" width="28" height="12" rx="2" fill="transparent" stroke="rgba(90,96,112,0.40)" stroke-width="0.8"/>
+        <text x="782" y="233" fill="#5a6070" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
+        <text x="832" y="252" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">scan.py</text>
+        <text x="832" y="268" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">tollgate-scan</text>
+        <rect x="760" y="344" width="144" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="760" y="344" width="144" height="64" rx="6" fill="#ffffff" stroke="#12151c" stroke-width="1"/>
+        <rect x="768" y="352" width="32" height="12" rx="2" fill="transparent" stroke="rgba(18,21,28,0.40)" stroke-width="0.8"/>
+        <text x="784" y="361" fill="#12151c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LOCK</text>
+        <text x="832" y="380" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">pin.py</text>
+        <text x="832" y="396" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">lock file · diff</text>
+
+        <!-- Legend -->
+        <line x1="40" y1="448" x2="920" y2="448" stroke="rgba(18,21,28,0.10)" stroke-width="0.8"/>
+        <text x="40" y="464" fill="#4a505e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+        <rect x="40" y="476" width="14" height="10" rx="2" fill="rgba(184,66,26,0.06)" stroke="#b8421a" stroke-width="1"/>
+        <text x="60" y="484" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">Shared by both paths</text>
+        <rect x="184" y="476" width="14" height="10" rx="2" fill="rgba(74,80,94,0.10)" stroke="#5a6070" stroke-width="1"/>
+        <text x="204" y="484" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">Entry point</text>
+        <rect x="284" y="476" width="14" height="10" rx="2" fill="#ffffff" stroke="#12151c" stroke-width="1"/>
+        <text x="304" y="484" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">Module</text>
+        <rect x="360" y="476" width="14" height="10" rx="2" fill="rgba(18,21,28,0.02)" stroke="rgba(18,21,28,0.20)" stroke-width="0.8"/>
+        <text x="380" y="484" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">Entry path</text>
+        <line x1="456" y1="482" x2="484" y2="482" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="492" y="484" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">Imports and calls</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

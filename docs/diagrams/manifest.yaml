@@ -1,0 +1,52 @@
+# docs/diagrams/manifest.yaml
+# One entry per diagram. The file for an entry is docs/diagrams/<slug>.html.
+# `sources` lists the files where the depicted components, calls and messages are declared.
+# After checking a diagram against the code, run
+#   diagram_drift.py <repo> --mark-verified <slug>
+version: 1
+profile: aitecxo
+diagrams:
+  - slug: architecture
+    type: architecture
+    title: "Two ways in: a LiteLLM guardrail and an offline scanner"
+    purpose: The guardrail inside a LiteLLM proxy and the tollgate-scan command, with what each one talks to and reads.
+    sources:
+      - tollgate_guard/litellm.py
+      - tollgate_guard/guard.py
+      - tollgate_guard/scan.py
+      - tollgate_guard/pin.py
+      - action.yml
+      - examples/litellm_config.yaml
+
+  - slug: architecture-tollgate-guard
+    type: architecture
+    title: Inside the tollgate_guard package
+    purpose: The eight modules, which entry path uses which, and the detector module both paths share.
+    sources:
+      - tollgate_guard/*.py
+
+  - slug: sequence-tool-call
+    type: sequence
+    title: A blocked tool call, without streaming
+    purpose: The main guardrail path, message by message, from the agent's request to the replaced response.
+    sources:
+      - tollgate_guard/litellm.py
+      - tollgate_guard/guard.py
+      - tollgate_guard/taint.py
+      - tollgate_guard/policy.py
+
+  - slug: sequence-streaming
+    type: sequence
+    title: "Streaming: text passes, tool-call chunks wait"
+    purpose: What the streaming hook yields, holds, releases and replaces.
+    sources:
+      - tollgate_guard/litellm.py
+      - tollgate_guard/guard.py
+
+  - slug: sequence-pin-check
+    type: sequence
+    title: Checking pinned tool definitions
+    purpose: tollgate-scan --check, from loading the lock to the exit code.
+    sources:
+      - tollgate_guard/scan.py
+      - tollgate_guard/pin.py
