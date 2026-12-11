@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Two ways in: a LiteLLM guardrail and an offline scanner</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f2f3f5;   /* Mist Ground */
+      --color-ink:     #12151c;   /* Ink */
+      --color-muted:   #4a505e;   /* Slate */
+      --color-accent:  #b8421a;   /* ember-600 */
+      --font-sans:     'Sora', system-ui, sans-serif;
+      --font-serif:    'Sora', system-ui, sans-serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1200px; width: 100%; }
+    /* The SVG holds its readable width (min-width == the viewBox width). This
+       wrapper lets a narrow screen scroll the diagram instead of the page. */
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+    /* Must come after the svg rule: a media query adds no specificity. */
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · tollgate-litellm</p>
+    <h1>Two ways in: a LiteLLM guardrail and an offline scanner</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 676" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
+        <title id="architecture-title">Two ways in: a LiteLLM guardrail and an offline scanner</title>
+        <desc id="architecture-desc">Architecture overview: an AI agent sends chat requests to a LiteLLM proxy, which calls the upstream model and then hands each response to TollgateGuardrail in post_call mode; the guardrail loads its policy and config files at start and leaves each decision in the request metadata for LiteLLM's logging callbacks. Separately, tollgate-scan runs the same tool-definition detectors offline, asks an MCP server for its tool list and pins or checks the definitions against a lock file.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4a505e"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#b8421a"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2d4f8a"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f2f3f5"/>
+
+        <!-- Zones: where the code runs (drawn first) -->
+        <rect x="344" y="152" width="536" height="280" rx="8" fill="rgba(18,21,28,0.02)" stroke="rgba(18,21,28,0.10)" stroke-width="0.8"/>
+        <rect x="360" y="156" width="172" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="446" y="165" fill="#5a6070" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">RUNTIME · IN THE LITELLM PROXY</text>
+        <rect x="344" y="472" width="536" height="112" rx="8" fill="rgba(18,21,28,0.02)" stroke="rgba(18,21,28,0.10)" stroke-width="0.8"/>
+        <rect x="360" y="476" width="168" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="444" y="485" fill="#5a6070" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">OFFLINE · A SHELL OR A CI JOB</text>
+
+        <!-- Connectors (behind nodes) -->
+        <line x1="240" y1="216" x2="368" y2="216" stroke="#2d4f8a" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="448" y1="184" x2="448" y2="112" stroke="#2d4f8a" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="448" y1="248" x2="448" y2="304" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M536,328 H604 Q612,328 612,320 V224 Q612,216 620,216 H688" fill="none" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="536" y1="376" x2="688" y2="376" stroke="#4a505e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="536" y1="536" x2="688" y2="536" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="360" y1="536" x2="240" y2="536" stroke="#2d4f8a" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="448" y1="504" x2="448" y2="400" stroke="#4a505e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <!-- Connector labels -->
+        <rect x="254" y="196" width="76" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="292" y="205" fill="#2d4f8a" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHAT REQUEST</text>
+        <rect x="456" y="126" width="68" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="490" y="135" fill="#2d4f8a" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">MODEL CALL</text>
+        <rect x="456" y="270" width="60" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="486" y="279" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">post_call</text>
+        <rect x="620" y="262" width="56" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="648" y="271" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DECISION</text>
+        <rect x="568" y="356" width="88" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="612" y="365" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">LOADS AT START</text>
+        <rect x="566" y="516" width="92" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="612" y="525" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">--pin · --check</text>
+        <rect x="258" y="516" width="68" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="292" y="525" fill="#2d4f8a" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.04em">tools/list</text>
+        <rect x="456" y="446" width="88" height="12" rx="2" fill="#f2f3f5"/>
+        <text x="500" y="455" fill="#5a6070" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SAME DETECTORS</text>
+
+        <!-- Nodes -->
+        <rect x="368" y="48" width="160" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="368" y="48" width="160" height="64" rx="6" fill="rgba(18,21,28,0.03)" stroke="rgba(18,21,28,0.30)" stroke-width="1"/>
+        <rect x="376" y="56" width="36" height="12" rx="2" fill="transparent" stroke="rgba(18,21,28,0.22)" stroke-width="0.8"/>
+        <text x="394" y="65" fill="#5a6070" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">MODEL</text>
+        <text x="448" y="84" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">Upstream model</text>
+        <text x="448" y="100" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">OpenAI-compatible</text>
+        <rect x="80" y="184" width="160" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="80" y="184" width="160" height="64" rx="6" fill="rgba(74,80,94,0.10)" stroke="#5a6070" stroke-width="1"/>
+        <rect x="88" y="192" width="36" height="12" rx="2" fill="transparent" stroke="rgba(90,96,112,0.40)" stroke-width="0.8"/>
+        <text x="106" y="201" fill="#5a6070" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AGENT</text>
+        <text x="160" y="220" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">AI agent</text>
+        <text x="160" y="236" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">tools[] + tool results</text>
+        <rect x="368" y="184" width="160" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="368" y="184" width="160" height="64" rx="6" fill="#ffffff" stroke="#12151c" stroke-width="1"/>
+        <rect x="376" y="192" width="36" height="12" rx="2" fill="transparent" stroke="rgba(18,21,28,0.40)" stroke-width="0.8"/>
+        <text x="394" y="201" fill="#12151c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PROXY</text>
+        <text x="448" y="220" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">LiteLLM proxy</text>
+        <text x="448" y="236" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">guardrails: tollgate</text>
+        <rect x="360" y="304" width="176" height="96" rx="6" fill="#f2f3f5"/>
+        <rect x="360" y="304" width="176" height="96" rx="6" fill="rgba(184,66,26,0.06)" stroke="#b8421a" stroke-width="1"/>
+        <rect x="368" y="312" width="56" height="12" rx="2" fill="transparent" stroke="rgba(184,66,26,0.50)" stroke-width="0.8"/>
+        <text x="396" y="321" fill="#b8421a" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GUARDRAIL</text>
+        <text x="448" y="356" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">TollgateGuardrail</text>
+        <text x="448" y="372" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">tollgate_guard.litellm</text>
+        <text x="448" y="386" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">taint · policy · disclosure</text>
+        <rect x="688" y="184" width="176" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="688" y="184" width="176" height="64" rx="6" fill="#ffffff" stroke="#12151c" stroke-width="1"/>
+        <rect x="696" y="192" width="48" height="12" rx="2" fill="transparent" stroke="rgba(18,21,28,0.40)" stroke-width="0.8"/>
+        <text x="720" y="201" fill="#12151c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LITELLM</text>
+        <text x="776" y="220" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">Logging callbacks</text>
+        <text x="776" y="236" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">metadata["tollgate"]</text>
+        <rect x="688" y="344" width="176" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="688" y="344" width="176" height="64" rx="6" fill="rgba(18,21,28,0.05)" stroke="#4a505e" stroke-width="1"/>
+        <rect x="696" y="352" width="32" height="12" rx="2" fill="transparent" stroke="rgba(74,80,94,0.50)" stroke-width="0.8"/>
+        <text x="712" y="361" fill="#4a505e" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">YAML</text>
+        <text x="776" y="380" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">Policy and config</text>
+        <text x="776" y="396" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">policy.yaml · tollgate.yaml</text>
+        <rect x="80" y="504" width="160" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="80" y="504" width="160" height="64" rx="6" fill="rgba(18,21,28,0.03)" stroke="rgba(18,21,28,0.30)" stroke-width="1"/>
+        <rect x="88" y="512" width="28" height="12" rx="2" fill="transparent" stroke="rgba(18,21,28,0.22)" stroke-width="0.8"/>
+        <text x="102" y="521" fill="#5a6070" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">MCP</text>
+        <text x="160" y="540" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">MCP server</text>
+        <text x="160" y="556" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">remote, streamable HTTP</text>
+        <rect x="360" y="504" width="176" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="360" y="504" width="176" height="64" rx="6" fill="#ffffff" stroke="#12151c" stroke-width="1"/>
+        <rect x="368" y="512" width="28" height="12" rx="2" fill="transparent" stroke="rgba(18,21,28,0.40)" stroke-width="0.8"/>
+        <text x="382" y="521" fill="#12151c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
+        <text x="448" y="540" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">tollgate-scan</text>
+        <text x="448" y="556" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CLI · GitHub Action</text>
+        <rect x="688" y="504" width="176" height="64" rx="6" fill="#f2f3f5"/>
+        <rect x="688" y="504" width="176" height="64" rx="6" fill="rgba(18,21,28,0.05)" stroke="#4a505e" stroke-width="1"/>
+        <rect x="696" y="512" width="32" height="12" rx="2" fill="transparent" stroke="rgba(74,80,94,0.50)" stroke-width="0.8"/>
+        <text x="712" y="521" fill="#4a505e" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LOCK</text>
+        <text x="776" y="540" fill="#12151c" font-size="12" font-weight="600" font-family="'Sora', system-ui, sans-serif" text-anchor="middle">Lock file</text>
+        <text x="776" y="556" fill="#4a505e" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">definitions + SHA-256</text>
+
+        <!-- Legend -->
+        <line x1="40" y1="608" x2="920" y2="608" stroke="rgba(18,21,28,0.10)" stroke-width="0.8"/>
+        <text x="40" y="624" fill="#4a505e" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+        <rect x="40" y="636" width="14" height="10" rx="2" fill="rgba(184,66,26,0.06)" stroke="#b8421a" stroke-width="1"/>
+        <text x="60" y="644" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">Focal</text>
+        <rect x="112" y="636" width="14" height="10" rx="2" fill="rgba(74,80,94,0.10)" stroke="#5a6070" stroke-width="1"/>
+        <text x="132" y="644" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">Caller</text>
+        <rect x="188" y="636" width="14" height="10" rx="2" fill="#ffffff" stroke="#12151c" stroke-width="1"/>
+        <text x="208" y="644" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">Component</text>
+        <rect x="280" y="636" width="14" height="10" rx="2" fill="rgba(18,21,28,0.03)" stroke="rgba(18,21,28,0.30)" stroke-width="1"/>
+        <text x="300" y="644" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">External</text>
+        <rect x="364" y="636" width="14" height="10" rx="2" fill="rgba(18,21,28,0.05)" stroke="#4a505e" stroke-width="1"/>
+        <text x="384" y="644" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">File</text>
+        <line x1="428" y1="642" x2="456" y2="642" stroke="#2d4f8a" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="464" y="644" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">HTTP call</text>
+        <line x1="536" y1="642" x2="564" y2="642" stroke="#4a505e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="572" y="644" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">Local call</text>
+        <line x1="648" y1="642" x2="676" y2="642" stroke="#4a505e" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="684" y="644" fill="#4a505e" font-size="8.5" font-family="'Sora', system-ui, sans-serif">At start / shared code</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

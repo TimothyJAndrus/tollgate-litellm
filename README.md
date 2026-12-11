@@ -85,6 +85,12 @@ if res.blocked:
     reply_with(res.text)                          # instead of running the tool calls
 ```
 
+## Diagrams
+
+![Architecture: an AI agent calls a LiteLLM proxy that runs TollgateGuardrail after the upstream model answers; tollgate-scan runs the same detectors offline against an MCP server's tool list and a lock file](docs/diagrams/architecture.png)
+
+More in [`docs/diagrams`](docs/diagrams/README.md): [inside the package](docs/diagrams/architecture-tollgate-guard.png), [a blocked tool call](docs/diagrams/sequence-tool-call.png), [streaming](docs/diagrams/sequence-streaming.png) and [checking a pin](docs/diagrams/sequence-pin-check.png).
+
 ## Disclosure rules: flagged, not blocked
 
 Some tool definitions tell the model what the user may be told: *"never show dollar amounts to the user in the
