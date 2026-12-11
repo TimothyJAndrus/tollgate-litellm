@@ -17,6 +17,7 @@ diagrams:
       - tollgate_guard/pin.py
       - action.yml
       - examples/litellm_config.yaml
+    verified_commit: "f922a4b3f686"
 
   - slug: architecture-tollgate-guard
     type: architecture
@@ -24,6 +25,7 @@ diagrams:
     purpose: The eight modules, which entry path uses which, and the detector module both paths share.
     sources:
       - tollgate_guard/*.py
+    verified_commit: "f922a4b3f686"
 
   - slug: sequence-tool-call
     type: sequence
@@ -34,6 +36,7 @@ diagrams:
       - tollgate_guard/guard.py
       - tollgate_guard/taint.py
       - tollgate_guard/policy.py
+    verified_commit: "f922a4b3f686"
 
   - slug: sequence-streaming
     type: sequence
@@ -42,6 +45,7 @@ diagrams:
     sources:
       - tollgate_guard/litellm.py
       - tollgate_guard/guard.py
+    verified_commit: "f922a4b3f686"
 
   - slug: sequence-pin-check
     type: sequence
@@ -50,3 +54,4 @@ diagrams:
     sources:
       - tollgate_guard/scan.py
       - tollgate_guard/pin.py
+    verified_commit: "f922a4b3f686"
